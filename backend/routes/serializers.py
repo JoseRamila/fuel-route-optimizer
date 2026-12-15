@@ -1,3 +1,5 @@
+from math import isfinite
+
 from rest_framework import serializers
 
 
@@ -22,6 +24,10 @@ class OptimizeFuelRouteRequestSerializer(serializers.Serializer):
     )
 
     def validate(self, data):
+        for field in ("vehicle_range_miles", "fuel_efficiency_mpg"):
+            if not isfinite(data[field]):
+                raise serializers.ValidationError({field: "Enter a finite number."})
+
         start = data["start"].strip().lower()
         finish = data["finish"].strip().lower()
 

@@ -78,7 +78,8 @@ def select_optimal_fuel_stops(
         candidate_stops = [
             stop
             for stop in nearby_fuel_stops
-            if min_reachable_mile
+            if current_position_miles < stop["distance_along_route_miles"] < total_distance_miles
+            and min_reachable_mile
             <= stop["distance_along_route_miles"]
             <= max_reachable_mile
         ]
@@ -90,6 +91,7 @@ def select_optimal_fuel_stops(
                 if current_position_miles
                 < stop["distance_along_route_miles"]
                 <= max_reachable_mile
+                and stop["distance_along_route_miles"] < total_distance_miles
             ]
 
         if not candidate_stops:
@@ -107,6 +109,7 @@ def select_optimal_fuel_stops(
 
     return {
         "selected_stops": selected_stops,
+        "is_feasible": total_distance_miles - current_position_miles <= vehicle_range_miles,
         "warnings": warnings,
     }
 

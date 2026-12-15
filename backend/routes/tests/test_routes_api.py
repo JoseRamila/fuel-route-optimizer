@@ -61,6 +61,42 @@ class RoutesApiTests(SimpleTestCase):
         self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
         self.assertEqual(response.data["detail"], "Routing provider unavailable")
 
+    @patch("routes.views.get_fuel_stops_near_route", return_value=[])
+    @patch("routes.views.get_route")
+    def test_distinguishes_no_refuel_needed_from_no_feasible_route(
+        self, mock_get_route, mock_get_fuel_stops
+    ):
+        for distance, expected_status in (
+            (500, status.HTTP_200_OK),
+            (501, status.HTTP_422_UNPROCESSABLE_ENTITY),
+        ):
+            with self.subTest(distance=distance):
+                mock_get_route.return_value = {
+                    "features": [{
+                        "properties": {"summary": {"distance": distance}},
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [[-87.63, 41.88], [-95.37, 29.76]],
+                        },
+                    }],
+                }
+                response = self.client.post(
+                    "/api/routes/optimize-fuel/",
+                    data={
+                        "start": "Chicago, IL",
+                        "finish": "Houston, TX",
+                        "vehicle_range_miles": 500,
+                    },
+                    format="json",
+                )
+                self.assertEqual(response.status_code, expected_status)
+                if distance == 500:
+                    self.assertEqual(response.data["fuel_stops"], [])
+                else:
+                    self.assertEqual(response.data["code"], "route_not_feasible")
+                    self.assertTrue(response.data["warnings"])
+                    self.assertNotIn("total_fuel_cost", response.data)
+
     @patch("routes.views.calculate_fuel_costs")
     @patch("routes.views.select_optimal_fuel_stops")
     @patch("routes.views.get_fuel_stops_near_route")
@@ -107,6 +143,7 @@ class RoutesApiTests(SimpleTestCase):
                     "distance_along_route_miles": 450,
                 }
             ],
+            "is_feasible": True,
             "warnings": [],
         }
 
@@ -177,3 +214,29 @@ class RoutesApiTests(SimpleTestCase):
             total_distance_miles=1080.9,
             fuel_efficiency_mpg=10.0,
         )
+
+    @patch("routes.services.routing_client.requests.get")
+    @patch("routes.services.routing_client.requests.post")
+    def test_sample_runs_real_optimizer_without_routing_provider(self, post, get):
+        response = self.client.get("/api/routes/sample/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.data["is_sample"], True)
+        self.assertEqual(response.data["optimal_fuel_stops_count"], 2)
+        self.assertEqual(response.data["estimated_gallons_needed"], 110)
+        self.assertEqual(response.data["total_fuel_cost"], 345.8)
+        self.assertLessEqual(response.data["final_segment"]["segment_miles"], 500)
+        post.assert_not_called()
+        get.assert_not_called()
+
+    @patch("routes.views.get_route")
+    def test_nonfinite_vehicle_range_is_rejected_before_calling_provider(self, route):
+        response = self.client.post(
+            "/api/routes/optimize-fuel/",
+            {"start": "Chicago", "finish": "Houston", "vehicle_range_miles": "nan"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("vehicle_range_miles", response.data)
+        route.assert_not_called()

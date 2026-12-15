@@ -36,8 +36,8 @@ export function MetricsSection({ routeResult }: MetricsSectionProps) {
 
       <MetricCard
         icon={DollarSign}
-        label="Total fuel cost"
-        value={formatCurrency(routeResult?.total_fuel_cost)}
+        label="Estimated fuel cost"
+        value={routeResult?.fuel_stops.length === 0 ? "No refuel needed" : formatCurrency(routeResult?.total_fuel_cost)}
         iconColor="text-green-600"
         iconBgColor="bg-green-50"
       />

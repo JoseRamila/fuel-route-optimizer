@@ -50,6 +50,7 @@ export interface RouteAssumptions {
 
 export interface OptimizeFuelRouteResponse {
   message: string;
+  is_sample?: boolean;
   start: string;
   finish: string;
   distance_miles: number;

@@ -1,17 +1,20 @@
-import { apiClient } from "./apiClient";
+import { fetchApi } from "./apiClient";
 
 import type {
   OptimizeFuelRouteRequest,
   OptimizeFuelRouteResponse,
 } from "../types/routeOptimizer.types";
 
-export async function optimizeFuelRouteApi(
-  payload: OptimizeFuelRouteRequest
+export function optimizeFuelRouteApi(
+  payload: OptimizeFuelRouteRequest,
 ): Promise<OptimizeFuelRouteResponse> {
-  const response = await apiClient.post<OptimizeFuelRouteResponse>(
-    "/api/routes/optimize-fuel/",
-    payload
-  );
+  return fetchApi("/api/routes/optimize-fuel/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
 
-  return response.data;
+export function sampleFuelRouteApi(): Promise<OptimizeFuelRouteResponse> {
+  return fetchApi("/api/routes/sample/");
 }

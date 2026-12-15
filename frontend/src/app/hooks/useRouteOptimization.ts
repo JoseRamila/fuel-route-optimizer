@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
+import { sampleFuelRouteApi } from "../../api/routeOptimizerApi";
 import { optimizeFuelRoute } from "../../services/routeOptimizerService";
 
-import type { OptimizeFuelRouteResponse } from "../../types/routeOptimizer.types";
+import type { OptimizeFuelRouteRequest, OptimizeFuelRouteResponse } from "../../types/routeOptimizer.types";
 
 export function useRouteOptimization() {
   const [startLocation, setStartLocation] = useState("Chicago, IL");
@@ -14,7 +15,10 @@ export function useRouteOptimization() {
     useState<OptimizeFuelRouteResponse | null>(null);
 
   const optimizeRouteMutation = useMutation({
-    mutationFn: optimizeFuelRoute,
+    mutationFn: (request: OptimizeFuelRouteRequest | "sample") =>
+      request === "sample" ? sampleFuelRouteApi() : optimizeFuelRoute(request),
+    onMutate: () => setRouteResult(null),
+    onSuccess: (data) => setRouteResult(data),
   });
 
   const swapLocations = () => {
@@ -29,14 +33,6 @@ export function useRouteOptimization() {
         finish: finishLocation,
         vehicle_range_miles: vehicleRangeMiles,
         fuel_efficiency_mpg: fuelEfficiencyMpg,
-      },
-      {
-        onSuccess: (data) => {
-          setRouteResult(data);
-        },
-        onError: (error) => {
-          console.error("API error:", error);
-        },
       }
     );
   };
@@ -56,5 +52,11 @@ export function useRouteOptimization() {
     setFuelEfficiencyMpg,
     swapLocations,
     calculateRoute,
+    loadSample: () => optimizeRouteMutation.mutate("sample"),
+    retryRoute: () => {
+      const lastRequest = optimizeRouteMutation.variables;
+      if (lastRequest === "sample") optimizeRouteMutation.mutate("sample");
+      else calculateRoute();
+    },
   };
 }

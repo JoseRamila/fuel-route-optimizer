@@ -1,93 +1,63 @@
 # Fuel Route Optimizer
 
-A fullstack route optimization application that calculates fuel-efficient trip plans for driving routes within the USA.
+Plan refueling stops for a US road trip using a vehicle's range, miles per gallon, and a snapshot of fuel prices. The result shows the route, candidate stops, estimated gallons, and an estimated fuel cost.
 
-The app receives a start and finish location, retrieves a real driving route using OpenRouteService, finds nearby fuel stops from a static fuel price dataset, selects cost-effective reachable stops, and estimates the total fuel cost based on configurable vehicle range and fuel efficiency.
+**Try it without a key:** start the app locally, open the frontend, and select **Try sample route**. The example runs the real planning algorithm on synthetic Chicago-to-Houston data. Its path and prices are illustrative, not live navigation.
 
-The project includes a Django REST Framework backend and a React frontend with route metrics, fuel stop recommendations, optimization details, loading states, error handling, and an interactive Leaflet map.
+![Fuel Route Optimizer dashboard](docs/screenshots/dashboard.png)
 
----
+*Screenshot from an earlier build illustrating the route and recommendations.*
 
-## Features
+## Run locally
 
-- Start and finish location input
-- Configurable vehicle range
-- Configurable fuel efficiency in MPG
-- Real route calculation using OpenRouteService
-- Fuel price loading from a local CSV dataset
-- Local fuel stop enrichment using city/state coordinates
-- Nearby fuel stop filtering
-- Greedy fuel stop optimization
-- Estimated gallons and fuel cost calculation
-- GeoJSON route output
-- Interactive frontend map with Leaflet
-- Recommended fuel stop cards
-- Optimization assumptions displayed in the UI
-- Loading, empty, and error states
-- Backend unit and API tests
+Requires **Python 3.12** and **Node.js 22**. The fuel price CSV is already in the repo.
 
----
+In one terminal, from the repo root:
 
-## Tech Stack
-
-### Backend
-
-- Python
-- Django
-- Django REST Framework
-- OpenRouteService
-- geonamescache
-- python-dotenv
-- requests
-
-### Frontend
-
-- React
-- Vite
-- TypeScript
-- Tailwind CSS
-- Axios
-- TanStack React Query
-- Leaflet
-- lucide-react
-
----
-
-## Architecture
-
-```txt
-Frontend
-React + Vite + TypeScript
-        |
-        | POST /api/routes/optimize-fuel/
-        |
-Backend
-Django REST Framework
-        |
-        | Retrieves route
-        |
-OpenRouteService API
-        |
-        | Loads local fuel prices
-        |
-CSV Fuel Dataset
-        |
-        | Filters and optimizes stops
-        |
-JSON Response + GeoJSON Route
-        |
-Frontend UI + Leaflet Map
+```bash
+cd backend
+python -m venv .venv
+# macOS/Linux: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python manage.py runserver
 ```
 
----
+In a second terminal, from the repo root:
 
-## Main API Endpoint
-
-```txt
-POST /api/routes/optimize-fuel/
+```bash
+cd frontend
+npm ci
+npm run dev
 ```
 
-### Request Body
+Open [http://localhost:5173](http://localhost:5173). The frontend targets `http://127.0.0.1:8000` by default. For live routing, copy `backend/.env.example` to `backend/.env`, set `OPENROUTESERVICE_API_KEY`, and restart the backend. Never put that key in a `VITE_` variable.
+
+The backend can also be run in a **local development container**:
+
+```bash
+docker build -t fuel-route-api ./backend
+docker run --rm -p 127.0.0.1:8000:8000 fuel-route-api
+```
+
+Add `--env-file backend/.env` after `--rm` if you want live routing in the container. The container uses Django's development server and is not configured for an internet deployment.
+
+## How it works
+
+1. React collects the route endpoints, vehicle range, and MPG. Django REST Framework validates the request.
+2. In live mode, the OpenRouteService client geocodes both locations and obtains a route in miles with GeoJSON coordinates. The sample skips the provider and supplies a fixed route and stations.
+3. The optimizer looks for reachable stops near the route. It prefers the cheapest stop in a late-refueling window, then considers earlier reachable stops if needed. It checks that every leg, including the final leg, fits within the vehicle's range.
+4. The API calculates estimated gallons and fuel cost and returns the route and recommendations to the Leaflet map. When there is no feasible plan, it returns a clear error rather than displaying a successful route.
+
+See [architecture and tradeoffs](docs/architecture.md) for the main engineering decisions.
+
+## API
+
+| Request | Purpose |
+| --- | --- |
+| `GET /api/routes/health/` | Liveness of the HTTP service |
+| `GET /api/routes/sample/` | Synthetic sample computed by the optimizer; no routing key required |
+| `POST /api/routes/optimize-fuel/` | Compute a plan using live OpenRouteService routing |
 
 ```json
 {
@@ -98,411 +68,14 @@ POST /api/routes/optimize-fuel/
 }
 ```
 
-### Example Response
+Invalid input returns **400**. An unrecognized city or a route with no feasible fuel plan returns **422**; the latter includes `route_not_feasible`. Missing live configuration returns **503**. Upstream failures return **502** or **504** without exposing upstream bodies or credentials.
 
-```json
-{
-  "message": "Fuel route optimized successfully.",
-  "start": "Chicago, IL",
-  "finish": "Houston, TX",
-  "distance_miles": 1080.9,
-  "vehicle_range_miles": 500,
-  "fuel_efficiency_mpg": 10,
-  "estimated_gallons_needed": 108.09,
-  "total_fuel_cost": 326.54,
-  "route_coordinate_count": 1132,
-  "nearby_fuel_stops_count": 289,
-  "optimal_fuel_stops_count": 2,
-  "fuel_stops": [
-    {
-      "opis_truckstop_id": "123",
-      "truckstop_name": "Example Truck Stop",
-      "address": "I-40, Exit 123",
-      "city": "Example City",
-      "state": "MO",
-      "rack_id": "456",
-      "retail_price": 3.199,
-      "latitude": 38.12345,
-      "longitude": -92.12345,
-      "distance_from_route_miles": 4.32,
-      "distance_along_route_miles": 430.25,
-      "nearest_route_index": 450,
-      "segment_miles": 430.25,
-      "gallons_purchased": 43.03,
-      "estimated_cost": 137.65
-    }
-  ],
-  "final_segment": {
-    "segment_miles": 284.12,
-    "gallons_needed": 28.41,
-    "price_per_gallon_used": 3.199,
-    "estimated_cost": 90.89
-  },
-  "route_geojson": {
-    "type": "LineString",
-    "coordinates": []
-  },
-  "warnings": [],
-  "assumptions": {
-    "fuel_prices_source": "Static CSV dataset",
-    "fuel_stop_coordinates": "Approximated using city/state coordinates",
-    "optimization_strategy": "Greedy selection of lowest-price reachable stop",
-    "refuel_search_window_miles": "350-500",
-    "route_provider": "OpenRouteService",
-    "route_units": "miles"
-  }
-}
-```
+## Tests
 
----
+From `backend/`, run `python manage.py check` and `python manage.py test`. From `frontend/`, run `npm ci`, `npm run typecheck`, and `npm run build`. [GitHub Actions](https://github.com/JoseRamila/fuel-route-optimizer/actions) is configured to run both jobs on pull requests and updates to `main`. Tests use synthetic or mocked provider data and do not require a real routing key.
 
-## Health Check Endpoint
+## What the estimate does not cover
 
-```txt
-GET /api/routes/health/
-```
-
-### Example Response
-
-```json
-{
-  "status": "ok",
-  "service": "fuel-route-optimizer-api"
-}
-```
-
----
-
-## How the Optimization Works
-
-The backend retrieves a driving route between the start and finish locations using OpenRouteService.
-
-After the route is retrieved, the application loads the provided fuel price CSV locally. Since the dataset does not include exact latitude and longitude for each truck stop, the app enriches fuel stops using city and state coordinates through a local lookup.
-
-The optimizer then filters fuel stops that are close to the route and estimates their approximate distance along the route.
-
-The selected approach is a greedy optimization strategy:
-
-1. Start at mile 0.
-2. Search for fuel stops between 350 miles and the vehicle range from the current position.
-3. Select the cheapest fuel stop within that reachable window.
-4. Move the current position to that selected fuel stop.
-5. Repeat until the destination can be reached within the remaining vehicle range.
-6. Calculate gallons and estimated fuel cost for each segment.
-
-This approach recommends cost-effective reachable stops, but it does not guarantee a mathematically global optimum.
-
----
-
-## Assumptions and Limitations
-
-- The route is limited to driving routes within the USA.
-- Fuel prices come from a static CSV dataset.
-- Fuel stop coordinates are approximated using city/state coordinates.
-- The optimization uses a greedy strategy.
-- The algorithm prioritizes low-cost reachable fuel stops within a search window.
-- Exact station-level geocoding is not performed for every fuel stop.
-- The frontend displays estimates, not guaranteed real-time prices.
-- OpenRouteService availability and API limits may affect route calculation.
-
----
-
-## Project Structure
-
-```txt
-fuel-route-optimizer/
-├── backend/
-│   ├── config/
-│   │   ├── settings.py
-│   │   └── urls.py
-│   ├── data/
-│   │   └── fuel-prices-for-be-assessment.csv
-│   ├── routes/
-│   │   ├── services/
-│   │   │   ├── distance_utils.py
-│   │   │   ├── fuel_data.py
-│   │   │   ├── fuel_optimizer.py
-│   │   │   ├── geo_utils.py
-│   │   │   └── routing_client.py
-│   │   ├── tests/
-│   │   │   ├── test_fuel_optimizer.py
-│   │   │   └── test_routes_api.py
-│   │   ├── serializers.py
-│   │   ├── urls.py
-│   │   └── views.py
-│   ├── manage.py
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── api/
-│   │   ├── app/
-│   │   │   ├── components/
-│   │   │   ├── hooks/
-│   │   │   └── sections/
-│   │   ├── config/
-│   │   ├── services/
-│   │   └── types/
-│   ├── package.json
-│   └── vite.config.ts
-├── .env.example
-├── .gitignore
-└── README.md
-```
-
----
-
-## Backend Setup
-
-### 1. Clone the repository
-
-```bash
-git clone <your-repository-url>
-cd fuel-route-optimizer
-```
-
-### 2. Create and activate a virtual environment
-
-```bash
-python -m venv .venv
-```
-
-On Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-On macOS/Linux:
-
-```bash
-source .venv/bin/activate
-```
-
-### 3. Install backend dependencies
-
-```bash
-cd backend
-pip install -r requirements.txt
-```
-
-### 4. Configure environment variables
-
-Create a `.env` file in the backend directory or project root, depending on your settings configuration:
-
-```env
-OPENROUTESERVICE_API_KEY=your_openrouteservice_api_key
-```
-
-You can use `.env.example` as a reference.
-
-### 5. Add the fuel price dataset
-
-Place the provided CSV file inside the backend data directory:
-
-```txt
-backend/data/fuel-prices-for-be-assessment.csv
-```
-
-The CSV file should include the following columns:
-
-```txt
-OPIS Truckstop ID
-Truckstop Name
-Address
-City
-State
-Rack ID
-Retail Price
-```
-
-### 6. Run migrations
-
-```bash
-python manage.py migrate
-```
-
-### 7. Run the backend server
-
-```bash
-python manage.py runserver 0.0.0.0:8000
-```
-
-The backend API will be available at:
-
-```txt
-http://127.0.0.1:8000/api/routes/optimize-fuel/
-```
-
----
-
-## Frontend Setup
-
-Open a second terminal and run:
-
-```bash
-cd frontend
-npm install
-```
-
-Create a `.env` file inside the frontend directory:
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
-```
-
-Run the frontend development server:
-
-```bash
-npm run dev
-```
-
-The frontend will be available at:
-
-```txt
-http://localhost:5173/
-```
-
----
-
-## Running Tests
-
-### Backend tests
-
-From the backend directory:
-
-```bash
-python manage.py test
-```
-
-The current test suite validates:
-
-- Fuel stop selection logic
-- Fuel cost calculation
-- Custom vehicle range
-- Custom fuel efficiency
-- No-stop-required routes
-- API validation errors
-- Routing provider failure handling
-- Successful mocked route optimization response
-- Health check endpoint
-
-### Frontend build
-
-From the frontend directory:
-
-```bash
-npm run build
-```
-
----
-
-## API Testing
-
-You can test the endpoint using Postman, Insomnia, curl, or the Django REST Framework browsable API.
-
-### PowerShell example
-
-```powershell
-curl.exe -X POST "http://127.0.0.1:8000/api/routes/optimize-fuel/" `
-  -H "Content-Type: application/json" `
-  -d "{\"start\":\"Chicago, IL\",\"finish\":\"Houston, TX\",\"vehicle_range_miles\":500,\"fuel_efficiency_mpg\":10}"
-```
-
-### macOS/Linux example
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/routes/optimize-fuel/ \
-  -H "Content-Type: application/json" \
-  -d '{"start":"Chicago, IL","finish":"Houston, TX","vehicle_range_miles":500,"fuel_efficiency_mpg":10}'
-```
-
----
-
-## Example Result
-
-For the route:
-
-```txt
-Chicago, IL → Houston, TX
-```
-
-Using:
-
-```txt
-Vehicle range: 500 miles
-Fuel efficiency: 10 MPG
-```
-
-The application returns approximately:
-
-```txt
-Distance: 1,080.9 mi
-Fuel stops: 2
-Estimated gallons: 108.09
-Total fuel cost: $326.54
-```
-
----
-
-## Frontend UI
-
-The frontend displays:
-
-- Search panel for start and finish locations
-- Vehicle range and MPG inputs
-- Route metrics
-- Optimization assumptions
-- Interactive Leaflet route map
-- Recommended fuel stop cards
-- Final segment summary
-- Loading state while calculating
-- Empty state before route calculation
-- Error state for invalid routes or backend/API failures
-
----
-
-## Screenshots
-
-### Dashboard
-
-![Fuel Route Optimizer dashboard](./docs/screenshots/dashboard.png)
-
-### Fuel Stop Recommendations
-
-![Fuel stop recommendations](./docs/screenshots/fuel-stops.png)
----
-
-## What I Learned
-
-This project helped me practice building a fullstack application closer to a real production workflow.
-
-Key areas covered:
-
-- Django REST Framework API design
-- Service-layer backend architecture
-- External API integration
-- Local CSV data processing
-- Route and distance calculations
-- Greedy optimization strategy
-- Error handling and validation
-- React frontend architecture
-- API state management with React Query
-- TypeScript interfaces for API responses
-- Interactive map rendering with Leaflet
-- Frontend loading, empty, and error states
-- Automated backend testing
-- Clean Git commit history
-
----
-
-## Future Improvements
-
-- Add route response caching to reduce repeated routing API calls
-- Add Docker support
-- Improve fuel stop geocoding with exact preprocessed coordinates
-- Add frontend tests
-- Add CI with GitHub Actions
-- Add deployed demo link
-- Add screenshots to the README
-- Add compact response mode for large GeoJSON outputs
-- Add more advanced optimization beyond greedy selection
+- Fuel prices are from a static dataset. Station coordinates are approximated at the city level, and proximity is not road detour distance.
+- The greedy strategy chooses economical stops but does not prove the globally cheapest trip. Range, costs, and locations are estimates, not navigation or refueling advice.
+- If no refuel is needed, zero represents no planned fuel purchase; the vehicle still consumes the reported gallons.

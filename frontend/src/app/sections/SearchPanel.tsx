@@ -27,6 +27,13 @@ export function SearchPanel({
   onSwapLocations,
   onCalculateRoute,
 }: SearchPanelProps) {
+  const canCalculate =
+    startLocation.trim() &&
+    finishLocation.trim() &&
+    startLocation.trim().toLowerCase() !== finishLocation.trim().toLowerCase() &&
+    Number.isFinite(vehicleRangeMiles) && vehicleRangeMiles >= 1 &&
+    Number.isFinite(fuelEfficiencyMpg) && fuelEfficiencyMpg >= 1;
+
   return (
     <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 mb-6">
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr_auto] gap-4 items-end">
@@ -68,7 +75,7 @@ export function SearchPanel({
 
         <button
           onClick={onCalculateRoute}
-          disabled={isLoading}
+          disabled={isLoading || !canCalculate}
           type="button"
           className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-medium rounded-lg transition-colors shadow-sm"
         >

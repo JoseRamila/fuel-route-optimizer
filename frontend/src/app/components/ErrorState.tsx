@@ -1,12 +1,13 @@
 import { AlertTriangle, RefreshCw } from "lucide-react";
 
 interface ErrorStateProps {
+  detail: string;
   onRetry: () => void;
 }
 
-export function ErrorState({ onRetry }: ErrorStateProps) {
+export function ErrorState({ detail, onRetry }: ErrorStateProps) {
   return (
-    <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-5 shadow-sm">
+    <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 p-5 shadow-sm">
       <div className="flex items-start gap-4">
         <div className="rounded-full bg-red-600 p-2 text-white">
           <AlertTriangle className="h-5 w-5" />
@@ -18,9 +19,7 @@ export function ErrorState({ onRetry }: ErrorStateProps) {
           </h3>
 
           <p className="mt-1 text-sm text-red-800">
-            Please verify the start and finish locations, then try again. The
-            routing provider or backend service may also be temporarily
-            unavailable.
+            {detail}
           </p>
 
           <div className="mt-4 flex flex-wrap gap-3">

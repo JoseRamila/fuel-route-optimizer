@@ -7,3 +7,5 @@ __pycache__
 .git
 .gitignore
 db.sqlite3
+.env.*
+!.env.example

@@ -83,8 +83,8 @@ export function RouteMap({
 
     routeLayerRef.current.clearLayers();
 
-    const validRoutePath =
-      routePath.length > 0 ? routePath : [startLocation, endLocation];
+    if (routePath.length < 2) return;
+    const validRoutePath = routePath;
 
     L.polyline(validRoutePath, {
       color: "#2563eb",
@@ -101,25 +101,23 @@ export function RouteMap({
       .bindPopup("<div class='font-medium'>End</div>");
 
     fuelStops.forEach((stop) => {
+      const popup = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = stop.name;
+      popup.appendChild(title);
+      for (const text of [
+        stop.location,
+        `Route mile: ${formatMiles(stop.mile)}`,
+        `Price: ${formatCurrency(stop.price)}/gal`,
+        `Est. cost: ${formatCurrency(stop.estimatedCost)}`,
+      ]) {
+        const row = document.createElement("div");
+        row.textContent = text;
+        popup.appendChild(row);
+      }
       L.marker(stop.position, { icon: fuelIcon })
         .addTo(routeLayerRef.current!)
-        .bindPopup(
-          `
-          <div style="min-width: 180px;">
-            <div style="font-weight: 700; margin-bottom: 4px;">${stop.name}</div>
-            <div style="font-size: 12px; color: #4b5563; margin-bottom: 8px;">
-              ${stop.location}
-            </div>
-            <div style="font-size: 12px; color: #111827;">
-              <div><strong>Route mile:</strong> ${formatMiles(stop.mile)}</div>
-              <div><strong>Price:</strong> ${formatCurrency(stop.price)}/gal</div>
-              <div><strong>Est. cost:</strong> ${formatCurrency(
-                stop.estimatedCost
-              )}</div>
-            </div>
-          </div>
-          `
-        );
+        .bindPopup(popup);
     });
 
     const bounds = L.latLngBounds(validRoutePath);

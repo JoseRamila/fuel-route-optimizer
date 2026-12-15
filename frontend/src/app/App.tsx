@@ -1,4 +1,5 @@
-import { Fuel, HelpCircle, MapPin, Settings, Target } from "lucide-react";
+import { ApiRequestError } from "../api/apiClient";
+import { Fuel, MapPin, Target } from "lucide-react";
 
 import { EmptyRouteState } from "./components/EmptyRouteState";
 import { ErrorState } from "./components/ErrorState";
@@ -66,6 +67,9 @@ export default function App() {
     routeResult,
     isLoading,
     isError,
+    error,
+    loadSample,
+    retryRoute,
     setStartLocation,
     setFinishLocation,
     setVehicleRangeMiles,
@@ -73,6 +77,10 @@ export default function App() {
     swapLocations,
     calculateRoute,
   } = useRouteOptimization();
+
+  const errorDetail = error instanceof ApiRequestError
+    ? error.message
+    : "Check the locations, vehicle range, and fuel efficiency, then try again.";
 
   const routePath = routeResult
     ? toLeafletCoordinates(routeResult.route_geojson.coordinates)
@@ -112,23 +120,6 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-6">
-              <button
-                className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors"
-                type="button"
-              >
-                <HelpCircle className="w-5 h-5" />
-                <span className="text-sm font-medium">Help</span>
-              </button>
-
-              <button
-                className="flex items-center gap-2 text-gray-700 hover:text-blue-600 transition-colors"
-                type="button"
-              >
-                <Settings className="w-5 h-5" />
-                <span className="text-sm font-medium">Settings</span>
-              </button>
-            </div>
           </div>
         </div>
       </header>
@@ -148,7 +139,24 @@ export default function App() {
           onCalculateRoute={calculateRoute}
         />
 
-        {isError && <ErrorState onRetry={calculateRoute} />}
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={loadSample}
+            disabled={isLoading}
+            className="rounded-lg border border-blue-500 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+          >
+            Try sample route
+          </button>
+          <span className="text-sm text-gray-600">Uses example data. No routing key required.</span>
+        </div>
+
+        {isError && <ErrorState detail={errorDetail} onRetry={retryRoute} />}
+        {routeResult?.is_sample && (
+          <p role="status" className="mb-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            Sample: illustrative route and fuel prices. Not for navigation.
+          </p>
+        )}
 
         {isLoading && <LoadingState />}
 
@@ -162,11 +170,7 @@ export default function App() {
               startLocation={startCoordinates}
               endLocation={endCoordinates}
               fuelStops={mapFuelStops}
-              routePath={
-                routePath.length > 0
-                  ? routePath
-                  : [startCoordinates, endCoordinates]
-              }
+              routePath={routePath}
             />
           </div>
 
@@ -239,8 +243,7 @@ export default function App() {
                           </div>
                         )}
 
-                        {routeResult.final_segment.estimated_cost !==
-                          undefined && (
+                        {routeResult.final_segment.price_per_gallon_used !== null && (
                           <div className="text-sm mt-1">
                             <span className="text-gray-600">
                               Estimated cost:{" "}
